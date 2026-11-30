@@ -1,0 +1,119 @@
+#!/bin/bash
+set -e
+
+echo "------------------------------------------------"
+echo "RustDesk + Headless Virtual Display Installer"
+echo "------------------------------------------------"
+
+# 1. Verify Admin Access
+sudo -v || { echo "Admin access is required. Exiting."; exit 1; }
+
+# 2. Prompt for Permanent RustDesk Password
+while true; do
+    read -s -p "Enter permanent RustDesk password: " RUSTDESK_PASS
+    echo ""
+    if [ -z "$RUSTDESK_PASS" ]; then
+        echo "Password cannot be empty. Please try again."
+        continue
+    fi
+    read -s -p "Confirm permanent RustDesk password: " RUSTDESK_PASS_CONFIRM
+    echo ""
+    if [ "$RUSTDESK_PASS" != "$RUSTDESK_PASS_CONFIRM" ]; then
+        echo "Passwords do not match. Please try again."
+        continue
+    fi
+    break
+done
+
+# 3. Ensure Desktop / Display Manager & X11 (No Wayland)
+echo "------------------------------------------------"
+echo "Configuring Virtual Display (Headless X11)..."
+echo "------------------------------------------------"
+sudo apt update
+sudo apt install -y curl wget xserver-xorg-video-dummy
+
+if ! dpkg -l | grep -qE "gdm3|lightdm|sddm"; then
+    echo "No display manager detected (likely Ubuntu Server). Installing lightweight XFCE + LightDM..."
+    sudo DEBIAN_FRONTEND=noninteractive apt install -y xfce4 lightdm
+fi
+
+if [ -f /etc/gdm3/custom.conf ]; then
+    echo "Disabling Wayland in /etc/gdm3/custom.conf..."
+    sudo sed -i 's/^#\?WaylandEnable=.*/WaylandEnable=false/' /etc/gdm3/custom.conf
+fi
+
+# 4. Create Virtual Monitor Configuration (1920x1080)
+sudo mkdir -p /etc/X11/xorg.conf.d
+sudo tee /etc/X11/xorg.conf.d/10-headless.conf > /dev/null <<'EOF'
+Section "Device"
+    Identifier "DummyDevice"
+    Driver "dummy"
+    VideoRam 256000
+EndSection
+
+Section "Monitor"
+    Identifier "DummyMonitor"
+    HorizSync 28.0-80.0
+    VertRefresh 48.0-75.0
+    Modeline "1920x1080_60.00" 173.00 1920 2048 2248 2576 1080 1083 1088 1120 -hsync +vsync
+EndSection
+
+Section "Screen"
+    Identifier "DummyScreen"
+    Device "DummyDevice"
+    Monitor "DummyMonitor"
+    DefaultDepth 24
+    SubSection "Display"
+        Depth 24
+        Modes "1920x1080_60.00"
+    EndSubSection
+EndSection
+EOF
+
+# 5. Detect Architecture and Install Latest RustDesk .deb
+echo "------------------------------------------------"
+echo "Installing RustDesk..."
+echo "------------------------------------------------"
+ARCH=$(uname -m)
+if [[ "$ARCH" == "aarch64" || "$ARCH" == "arm64" ]]; then
+    ASSET_PATTERN="aarch64\.deb"
+else
+    ASSET_PATTERN="x86_64\.deb"
+fi
+
+RUSTDESK_URL=$(curl -s https://api.github.com/repos/rustdesk/rustdesk/releases/latest \
+    | grep -Eo "https://[^\"]+${ASSET_PATTERN}" \
+    | head -n 1)
+
+if [ -z "$RUSTDESK_URL" ]; then
+    echo "Failed to find RustDesk .deb download URL for architecture: $ARCH"
+    exit 1
+fi
+
+echo "Downloading $RUSTDESK_URL..."
+wget -q --show-progress -O /tmp/rustdesk.deb "$RUSTDESK_URL"
+sudo apt install -y /tmp/rustdesk.deb
+rm -f /tmp/rustdesk.deb
+
+# 6. Enable Service, Set Permanent Password, and Fetch ID
+echo "------------------------------------------------"
+echo "Configuring RustDesk Service & Credentials..."
+echo "------------------------------------------------"
+sudo systemctl enable --now rustdesk
+sleep 2
+
+sudo rustdesk --password "$RUSTDESK_PASS"
+RUSTDESK_ID=$(rustdesk --get-id || sudo rustdesk --get-id || true)
+
+echo "------------------------------------------------"
+echo "RUSTDESK HEADLESS SETUP COMPLETE"
+echo "------------------------------------------------"
+echo "RustDesk ID: ${RUSTDESK_ID:-'(run: rustdesk --get-id after reboot)'}"
+echo "Permanent password has been set."
+echo ""
+echo "IMPORTANT: Reboot to activate the X11 virtual display:"
+echo "  sudo reboot"
+echo ""
+echo "Note: If you later attach a physical monitor, remove or rename:"
+echo "  /etc/X11/xorg.conf.d/10-headless.conf"
+echo "------------------------------------------------"

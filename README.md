@@ -1,89 +1,73 @@
-# Cloudflared Tunnel Setup Script
+# Cloudflared Tunnel & Headless RustDesk Setup
 
-This project provides an interactive Bash script to install and configure a Cloudflare Tunnel (`cloudflared`) for SSH access.
+Interactive Bash scripts to install and configure a **Cloudflare Tunnel (`cloudflared`)** for SSH access and optionally **RustDesk** with a **virtual display (headless X11)** for remote desktop access without a physical monitor.
 
-Script: `setup_cloudflared.sh`
+Scripts:
+- `setup_cloudflared.sh` — Installs OpenSSH + `cloudflared`, creates/routes a Cloudflare Tunnel for SSH, and optionally runs `setup_rustdesk_headless.sh`.
+- `setup_rustdesk_headless.sh` — Standalone script to configure a `1920x1080` virtual X11 display (`xserver-xorg-video-dummy`), install the latest RustDesk `.deb`, set a permanent password, and print the RustDesk ID.
 
-## What the script does
+## What the scripts do
 
-The script performs the following steps:
-
+### `setup_cloudflared.sh`
 1. Verifies `sudo` access.
-2. Prompts for:
-   - Tunnel name (for example: `my-tunnel`)
-   - Hostname to route (for example: `ssh.example.com`)
-3. Downloads and installs `cloudflared` Debian package.
-4. Starts Cloudflare authentication flow with `cloudflared tunnel login`.
-5. Creates a tunnel.
-6. Reads the tunnel ID from tunnel list.
-7. Creates `/etc/cloudflared/config.yml` with SSH ingress:
-   - `hostname: <your-hostname>`
-   - `service: ssh://localhost:22`
-8. Creates DNS route for the hostname.
-9. Installs and enables `cloudflared` systemd service.
-10. Shows service status and tails logs.
+2. Prompts for tunnel name, hostname, SSH user, local SSH config nickname, and whether to also install RustDesk.
+3. Ensures `openssh-server` is installed and running.
+4. Downloads and installs `cloudflared` (`amd64` or `arm64`).
+5. Runs `cloudflared tunnel login` and creates the tunnel.
+6. Writes `/etc/cloudflared/config.yml` with SSH ingress (`ssh://localhost:22`).
+7. Routes DNS and enables the `cloudflared` systemd service.
+8. Optionally invokes `setup_rustdesk_headless.sh`.
+
+### `setup_rustdesk_headless.sh`
+1. Prompts for and confirms a permanent RustDesk password.
+2. Installs `xserver-xorg-video-dummy` (and lightweight `xfce4` + `lightdm` if no display manager is present).
+3. Disables Wayland in `/etc/gdm3/custom.conf` (if `gdm3` is installed) so unattended RustDesk works on X11.
+4. Writes `/etc/X11/xorg.conf.d/10-headless.conf` for a `1920x1080` virtual display.
+5. Downloads and installs the latest RustDesk `.deb` (`x86_64` or `aarch64`) from GitHub releases.
+6. Enables `rustdesk`, sets the permanent password, and prints the **RustDesk ID**.
 
 ## Requirements
 
-- Linux host with `systemd`
-- Debian/Ubuntu-style package support (`dpkg`)
-- `wget`, `sudo`, `awk`, `grep`
-- Cloudflare account with access to the target domain
-- Domain/subdomain already managed in Cloudflare
-- OpenSSH server running locally on port `22` (if using SSH ingress as-is)
+- Debian/Ubuntu Linux host with `systemd` (`amd64` or `arm64`)
+- `sudo` privileges
+- Cloudflare account with a domain managed in Cloudflare (for `setup_cloudflared.sh`)
 
 ## Usage
 
+### Full setup (Cloudflare Tunnel + optional RustDesk)
 ```bash
-chmod +x setup_cloudflared.sh
+chmod +x setup_cloudflared.sh setup_rustdesk_headless.sh
 ./setup_cloudflared.sh
 ```
 
-During execution:
-
-- Approve `sudo` prompt
-- Complete browser login when `cloudflared tunnel login` prints the URL
-- Provide tunnel name and hostname when prompted
-
-## Generated configuration
-
-The script writes:
-
-- Credentials: `$HOME/.cloudflared/<TUNNEL_ID>.json`
-- Config: `/etc/cloudflared/config.yml`
-
-Config structure used:
-
-```yaml
-tunnel: <TUNNEL_ID>
-credentials-file: /home/<user>/.cloudflared/<TUNNEL_ID>.json
-ingress:
-  - hostname: <HOST_NAME>
-    service: ssh://localhost:22
-  - service: http_status:404
+### RustDesk + Virtual Display only
+```bash
+chmod +x setup_rustdesk_headless.sh
+./setup_rustdesk_headless.sh
+sudo reboot
 ```
 
-## Connect over SSH through Cloudflare Access
+## Connect
 
-From a client machine, use Cloudflare's access command in your SSH config or command line. Example:
-
+### SSH via Cloudflare Access
 ```bash
 ssh -o ProxyCommand="cloudflared access ssh --hostname <HOST_NAME>" <user>@<HOST_NAME>
 ```
 
-## Service management
+### RustDesk (Headless)
+1. Reboot the Ubuntu machine after installation (`sudo reboot`) so the virtual X11 display is active.
+2. Open RustDesk on your local machine and connect using the **RustDesk ID** printed at the end of setup and your **permanent password**.
+3. If you later plug in a physical monitor, remove or rename the dummy display config:
+   ```bash
+   sudo mv /etc/X11/xorg.conf.d/10-headless.conf /etc/X11/xorg.conf.d/10-headless.conf.bak
+   sudo reboot
+   ```
 
-Useful commands:
+## Service management
 
 ```bash
 sudo systemctl status cloudflared
 sudo journalctl -u cloudflared -f
-sudo systemctl restart cloudflared
+sudo systemctl status rustdesk
+rustdesk --get-id
 ```
-
-## Notes and limitations
-
-- The installer URL is for `cloudflared-linux-amd64.deb`.
-- The script assumes SSH service at `localhost:22`.
-- If `cloudflared tunnel list` parsing fails, tunnel ID detection may fail.
-- The script is interactive and intended for manual execution.

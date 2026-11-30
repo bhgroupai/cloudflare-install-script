@@ -1,4 +1,7 @@
 #!/bin/bash
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "------------------------------------------------"
 echo "Cloudflared Auto-Installer with SSH Check"
@@ -12,6 +15,7 @@ read -p "Enter Tunnel Name (e.g., my-tunnel): " TUNNEL_NAME
 read -p "Enter Full Hostname (e.g., ssh10.medikai.uz): " HOST_NAME
 read -p "Enter SSH User on server (e.g., pi): " SSH_USER
 read -p "Enter a Nickname for local SSH config (e.g., trash): " NICKNAME
+read -p "Also install RustDesk with headless virtual display? (y/N): " INSTALL_RUSTDESK
 
 # 3. Check and Install OpenSSH Server
 echo "------------------------------------------------"
@@ -42,19 +46,20 @@ fi
 
 echo "Detected architecture: $ARCH. Downloading $DEB_FILE..."
 rm -f "$DEB_FILE"
-wget -q --show-progress "https://github.com/cloudflare/cloudflared/releases/latest/download/$DEB_FILE" [cite: 6, 7]
+wget -q --show-progress "https://github.com/cloudflare/cloudflared/releases/latest/download/$DEB_FILE"
 
-sudo dpkg -i "$DEB_FILE" [cite: 8]
+sudo dpkg -i "$DEB_FILE"
+rm -f "$DEB_FILE"
 
 # 5. Tunnel Authentication and Creation
 echo "------------------------------------------------"
 echo "Authenticating and Creating Tunnel"
 echo "------------------------------------------------"
 echo "Please follow the link below to login:"
-cloudflared tunnel login [cite: 9, 10]
+cloudflared tunnel login
 
 echo "Creating tunnel..."
-cloudflared tunnel create "$TUNNEL_NAME" [cite: 11, 12]
+cloudflared tunnel create "$TUNNEL_NAME"
 
 # Get the Tunnel ID automatically
 TUNNEL_ID=$(cloudflared tunnel list | grep -w "$TUNNEL_NAME" | awk '{print $1}')
@@ -67,29 +72,38 @@ fi
 echo "------------------------------------------------"
 echo "Creating routing configuration..."
 echo "------------------------------------------------"
-sudo mkdir -p /etc/cloudflared [cite: 13, 14]
+sudo mkdir -p /etc/cloudflared
 sudo tee /etc/cloudflared/config.yml > /dev/null <<EOF
-tunnel: $TUNNEL_ID [cite: 16, 17]
-credentials-file: $HOME/.cloudflared/$TUNNEL_ID.json [cite: 18]
-ingress: [cite: 19]
-  - hostname: $HOST_NAME [cite: 20]
-    service: ssh://localhost:22 [cite: 21]
-  - service: http_status:404 [cite: 22]
+tunnel: $TUNNEL_ID
+credentials-file: $HOME/.cloudflared/$TUNNEL_ID.json
+ingress:
+  - hostname: $HOST_NAME
+    service: ssh://localhost:22
+  - service: http_status:404
 EOF
 
 # 7. Route DNS and Start Service
 echo "Routing DNS..."
-cloudflared tunnel route dns "$TUNNEL_NAME" "$HOST_NAME" [cite: 23, 24]
+cloudflared tunnel route dns "$TUNNEL_NAME" "$HOST_NAME"
 
 echo "Installing and starting service..."
-sudo cloudflared service install [cite: 27, 28]
-sudo systemctl start cloudflared [cite: 29]
-sudo systemctl enable cloudflared [cite: 30]
+sudo cloudflared service install
+sudo systemctl start cloudflared
+sudo systemctl enable cloudflared
+
+# 8. Optional RustDesk + Headless Virtual Display Setup
+if [[ "$INSTALL_RUSTDESK" =~ ^[Yy]$ ]]; then
+    if [ -f "$SCRIPT_DIR/setup_rustdesk_headless.sh" ]; then
+        bash "$SCRIPT_DIR/setup_rustdesk_headless.sh"
+    else
+        echo "Warning: setup_rustdesk_headless.sh not found in $SCRIPT_DIR. Skipping RustDesk setup."
+    fi
+fi
 
 echo "------------------------------------------------"
-echo "✅ SERVER SETUP COMPLETE"
+echo "SERVER SETUP COMPLETE"
 echo "------------------------------------------------"
-echo "To connect from your LOCAL machine, you have two options:"
+echo "To connect via SSH from your LOCAL machine, you have two options:"
 echo ""
 echo "OPTION 1: Add this exact block to your ~/.ssh/config file:"
 echo "------------------------------------------------"
@@ -97,14 +111,14 @@ echo "Host $NICKNAME"
 echo "  User $SSH_USER"
 echo "  ProxyCommand cloudflared access ssh --hostname $HOST_NAME"
 echo "------------------------------------------------"
-echo "Then, you can connect simply by typing: ssh $NICKNAME"
+echo "Then connect simply by typing: ssh $NICKNAME"
 echo ""
 echo "OPTION 2: Run this one-liner directly in your terminal:"
 echo "------------------------------------------------"
 echo "ssh -o ProxyCommand=\"cloudflared access ssh --hostname $HOST_NAME\" $SSH_USER@$HOST_NAME"
 echo "------------------------------------------------"
 
-# 8. Show Status and Logs
-sudo systemctl status cloudflared --no-pager [cite: 31]
+# 9. Show Status and Logs
+sudo systemctl status cloudflared --no-pager
 echo "Showing live logs (Press Ctrl+C to exit):"
-journalctl -u cloudflared -f [cite: 32, 33]
+journalctl -u cloudflared -f
