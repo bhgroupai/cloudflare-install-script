@@ -11,11 +11,15 @@ echo "------------------------------------------------"
 sudo -v || { echo "Admin access is required. Exiting."; exit 1; }
 
 # 2. Gather Variables Interactively
-read -p "Enter Tunnel Name (e.g., my-tunnel): " TUNNEL_NAME
-read -p "Enter Full Hostname (e.g., ssh10.medikai.uz): " HOST_NAME
-read -p "Enter SSH User on server (e.g., pi): " SSH_USER
-read -p "Enter a Nickname for local SSH config (e.g., trash): " NICKNAME
-read -p "Also install RustDesk with headless virtual display? (y/N): " INSTALL_RUSTDESK
+# Answers can be passed as arguments so it runs without prompts:
+#   ./setup_cloudflared.sh <tunnel-name> <hostname> <ssh-user> <nickname> <y|n>
+# Any argument left out is asked for interactively.
+TUNNEL_NAME="$1"; HOST_NAME="$2"; SSH_USER="$3"; NICKNAME="$4"; INSTALL_RUSTDESK="$5"
+[ -n "$TUNNEL_NAME" ] || read -p "Enter Tunnel Name (e.g., my-tunnel): " TUNNEL_NAME
+[ -n "$HOST_NAME" ] || read -p "Enter Full Hostname (e.g., ssh10.medikai.uz): " HOST_NAME
+[ -n "$SSH_USER" ] || read -p "Enter SSH User on server (e.g., pi): " SSH_USER
+[ -n "$NICKNAME" ] || read -p "Enter a Nickname for local SSH config (e.g., trash): " NICKNAME
+[ -n "$INSTALL_RUSTDESK" ] || read -p "Also install RustDesk with headless virtual display? (y/N): " INSTALL_RUSTDESK
 
 # 3. Check and Install OpenSSH Server
 echo "------------------------------------------------"
@@ -37,26 +41,34 @@ sudo systemctl enable ssh || sudo systemctl enable sshd
 echo "------------------------------------------------"
 echo "Installing Cloudflared"
 echo "------------------------------------------------"
-ARCH=$(uname -m)
-if [[ "$ARCH" == "aarch64" || "$ARCH" == "arm64" ]]; then
-    DEB_FILE="cloudflared-linux-arm64.deb"
+if ! command -v cloudflared > /dev/null 2>&1; then
+    ARCH=$(uname -m)
+    if [[ "$ARCH" == "aarch64" || "$ARCH" == "arm64" ]]; then
+        DEB_FILE="cloudflared-linux-arm64.deb"
+    else
+        DEB_FILE="cloudflared-linux-amd64.deb"
+    fi
+
+    echo "Detected architecture: $ARCH. Downloading $DEB_FILE..."
+    rm -f "$DEB_FILE"
+    wget -q --show-progress "https://github.com/cloudflare/cloudflared/releases/latest/download/$DEB_FILE"
+
+    sudo dpkg -i "$DEB_FILE"
+    rm -f "$DEB_FILE"
 else
-    DEB_FILE="cloudflared-linux-amd64.deb"
+    echo "Cloudflared is already installed: $(cloudflared --version)"
 fi
-
-echo "Detected architecture: $ARCH. Downloading $DEB_FILE..."
-rm -f "$DEB_FILE"
-wget -q --show-progress "https://github.com/cloudflare/cloudflared/releases/latest/download/$DEB_FILE"
-
-sudo dpkg -i "$DEB_FILE"
-rm -f "$DEB_FILE"
 
 # 5. Tunnel Authentication and Creation
 echo "------------------------------------------------"
 echo "Authenticating and Creating Tunnel"
 echo "------------------------------------------------"
-echo "Please follow the link below to login:"
-cloudflared tunnel login
+if [ ! -f "$HOME/.cloudflared/cert.pem" ]; then
+    echo "Please follow the link below to login:"
+    cloudflared tunnel login
+else
+    echo "Existing Cloudflare certificate found at $HOME/.cloudflared/cert.pem, skipping login."
+fi
 
 echo "Creating tunnel..."
 cloudflared tunnel create "$TUNNEL_NAME"

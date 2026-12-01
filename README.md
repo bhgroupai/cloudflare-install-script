@@ -34,10 +34,20 @@ Scripts:
 
 ## Usage
 
+### 0. Copy your SSH public key and existing Cloudflare cert (if any) to the server
+```bash
+ssh-copy-id -i ~/.ssh/id_ed25519.pub <user>@<server-ip>
+# Optional: reuse your existing Cloudflare cert to skip browser login
+ssh <user>@<server-ip> "mkdir -p ~/.cloudflared && chmod 700 ~/.cloudflared"
+scp ~/.cloudflared/cert.pem <user>@<server-ip>:~/.cloudflared/cert.pem
+```
+
 ### Full setup (Cloudflare Tunnel + optional RustDesk)
 ```bash
 chmod +x setup_cloudflared.sh setup_rustdesk_headless.sh
 ./setup_cloudflared.sh
+# or skip the prompts by passing the answers:
+./setup_cloudflared.sh <tunnel-name> <hostname> <ssh-user> <nickname> <y|n>
 ```
 
 ### RustDesk + Virtual Display only

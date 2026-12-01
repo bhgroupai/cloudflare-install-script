@@ -11,7 +11,13 @@ When asked to connect to a new server (IP, username, password) and install this 
    - Use `~/.cloudflared/cert.pem` for `bhgroup.uz` hostnames
    - Ask or verify which domain (`sanjarbek17.uz` vs `bhgroup.uz`) before routing DNS if unspecified.
 3. **Copy the project scripts** (`setup_cloudflared.sh` and `setup_rustdesk_headless.sh`) to `~/cloudflare-install-script/` on the remote server and `chmod +x` them.
-4. **Run `setup_cloudflared.sh`** on the server (using the tunnel name, hostname, SSH user, local SSH config nickname, and `y` for RustDesk).
+4. **Run `setup_cloudflared.sh` yourself, with every answer passed as an argument.** Don't make the user type the tunnel name, hostname, user, nickname or `y`. Decide them yourself (ask only for the domain if it's unclear), then start it in a new Terminal panel tab (`run_in_terminal`, needs a TTY for sudo):
+   ```bash
+   ssh -t <user>@<ip> 'cd ~/cloudflare-install-script && ./setup_cloudflared.sh <tunnel> <hostname> <user> <nickname> y'
+   ```
+   - Default names: tunnel = nickname = short server name, hostname = `<name>.<domain>`.
+   - The only things the user types are the **sudo password** and the **RustDesk password** (twice), because the agent may not type passwords. Before starting, tell the user exactly that, and which password to use.
+   - Never reuse a terminal tab the user has typed in. Open a new one.
 5. **RustDesk permanent password**: Use the target server's user password as the permanent RustDesk password by default unless the user specifies a different one.
 6. **Update `~/.ssh/config`** on the local machine with the new `Host <nickname>` entry once the tunnel is up.
 7. **Write the server into the servers docs** (use the `servers-docs` skill) without being asked, once the tunnel works:
