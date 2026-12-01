@@ -6,16 +6,14 @@ When asked to connect to a new server (IP, username, password) and install this 
    ```bash
    ssh-copy-id -o StrictHostKeyChecking=accept-new -i ~/.ssh/id_ed25519.pub <user>@<ip>
    ```
-2. **Copy the matching Cloudflare certificate from the local Mac** to `~/.cloudflared/cert.pem` on the remote server (`chmod 700 ~/.cloudflared && chmod 600 ~/.cloudflared/cert.pem`) so `setup_cloudflared.sh` does not prompt for browser authorization:
-   - Use `~/.cloudflared/cert-sanjarbek17.pem` for `sanjarbek17.uz` hostnames
-   - Use `~/.cloudflared/cert.pem` for `bhgroup.uz` hostnames
-   - Ask or verify which domain (`sanjarbek17.uz` vs `bhgroup.uz`) before routing DNS if unspecified.
+2. **Copy the Cloudflare certificate from the local Mac**: `~/.cloudflared/cert-sanjarbek17.pem` → `~/.cloudflared/cert.pem` on the remote server (`chmod 700 ~/.cloudflared && chmod 600 ~/.cloudflared/cert.pem`), so `setup_cloudflared.sh` does not prompt for browser authorization.
+   - **SSH tunnel hostnames always use the `sanjarbek17.uz` domain.** Never use `bhgroup.uz` for SSH, and don't ask which domain.
 3. **Copy the project scripts** (`setup_cloudflared.sh` and `setup_rustdesk_headless.sh`) to `~/cloudflare-install-script/` on the remote server and `chmod +x` them.
-4. **Run `setup_cloudflared.sh` yourself, with every answer passed as an argument.** Don't make the user type the tunnel name, hostname, user, nickname or `y`. Decide them yourself (ask only for the domain if it's unclear), then start it in a new Terminal panel tab (`run_in_terminal`, needs a TTY for sudo):
+4. **Run `setup_cloudflared.sh` yourself, with every answer passed as an argument.** Don't make the user type the tunnel name, hostname, user, nickname or `y`. Decide them yourself, then start it in a new Terminal panel tab (`run_in_terminal`, needs a TTY for sudo):
    ```bash
    ssh -t <user>@<ip> 'cd ~/cloudflare-install-script && ./setup_cloudflared.sh <tunnel> <hostname> <user> <nickname> y'
    ```
-   - Default names: tunnel = nickname = short server name, hostname = `<name>.<domain>`.
+   - Default names: tunnel = nickname = short server name, hostname = `<name>.sanjarbek17.uz`.
    - The only things the user types are the **sudo password** and the **RustDesk password** (twice), because the agent may not type passwords. Before starting, tell the user exactly that, and which password to use.
    - Never reuse a terminal tab the user has typed in. Open a new one.
 5. **RustDesk permanent password**: Use the target server's user password as the permanent RustDesk password by default unless the user specifies a different one.
