@@ -49,12 +49,17 @@ if ! command -v cloudflared > /dev/null 2>&1; then
         DEB_FILE="cloudflared-linux-amd64.deb"
     fi
 
-    echo "Detected architecture: $ARCH. Downloading $DEB_FILE..."
-    rm -f "$DEB_FILE"
-    wget -q --show-progress "https://github.com/cloudflare/cloudflared/releases/latest/download/$DEB_FILE"
-
-    sudo dpkg -i "$DEB_FILE"
-    rm -f "$DEB_FILE"
+    # A package copied next to this script (e.g. from a faster machine) is used instead of downloading.
+    if [ -f "$SCRIPT_DIR/$DEB_FILE" ]; then
+        echo "Detected architecture: $ARCH. Using local $SCRIPT_DIR/$DEB_FILE"
+        sudo dpkg -i "$SCRIPT_DIR/$DEB_FILE"
+    else
+        echo "Detected architecture: $ARCH. Downloading $DEB_FILE..."
+        TMP_DEB="$(mktemp -d)/$DEB_FILE"
+        wget -q --show-progress -O "$TMP_DEB" "https://github.com/cloudflare/cloudflared/releases/latest/download/$DEB_FILE"
+        sudo dpkg -i "$TMP_DEB"
+        rm -f "$TMP_DEB"
+    fi
 else
     echo "Cloudflared is already installed: $(cloudflared --version)"
 fi

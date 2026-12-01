@@ -77,10 +77,18 @@ echo "------------------------------------------------"
 ARCH=$(uname -m)
 if [[ "$ARCH" == "aarch64" || "$ARCH" == "arm64" ]]; then
     ASSET_PATTERN="aarch64\.deb"
+    LOCAL_DEB="rustdesk-aarch64.deb"
 else
     ASSET_PATTERN="x86_64\.deb"
+    LOCAL_DEB="rustdesk-x86_64.deb"
 fi
 
+# A package copied next to this script (e.g. from a faster machine) is used instead of downloading.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$SCRIPT_DIR/$LOCAL_DEB" ]; then
+    echo "Using local $SCRIPT_DIR/$LOCAL_DEB"
+    sudo apt install -y "$SCRIPT_DIR/$LOCAL_DEB"
+else
 RUSTDESK_URL=$(curl -s https://api.github.com/repos/rustdesk/rustdesk/releases/latest \
     | grep -Eo "https://[^\"]+${ASSET_PATTERN}" \
     | head -n 1)
@@ -94,6 +102,7 @@ echo "Downloading $RUSTDESK_URL..."
 wget -q --show-progress -O /tmp/rustdesk.deb "$RUSTDESK_URL"
 sudo apt install -y /tmp/rustdesk.deb
 rm -f /tmp/rustdesk.deb
+fi
 
 # 6. Enable Service, Set Permanent Password, and Fetch ID
 echo "------------------------------------------------"
