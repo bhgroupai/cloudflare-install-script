@@ -109,16 +109,28 @@ echo "------------------------------------------------"
 echo "Configuring RustDesk Service & Credentials..."
 echo "------------------------------------------------"
 sudo systemctl enable --now rustdesk
-sleep 2
 
-sudo rustdesk --password "$RUSTDESK_PASS"
+# The service needs a few seconds to open its IPC socket; until then `rustdesk --password`
+# fails with "No such file or directory (os error 2)". Retry until it prints "Done!".
+PASS_SET=""
+for i in $(seq 1 30); do
+    if sudo rustdesk --password "$RUSTDESK_PASS" 2>&1 | grep -q "Done!"; then
+        PASS_SET=1; break
+    fi
+    sleep 2
+done
 RUSTDESK_ID=$(rustdesk --get-id || sudo rustdesk --get-id || true)
 
 echo "------------------------------------------------"
 echo "RUSTDESK HEADLESS SETUP COMPLETE"
 echo "------------------------------------------------"
 echo "RustDesk ID: ${RUSTDESK_ID:-'(run: rustdesk --get-id after reboot)'}"
-echo "Permanent password has been set."
+if [ -n "$PASS_SET" ]; then
+    echo "Permanent password has been set."
+else
+    echo "WARNING: permanent password was NOT set (RustDesk service never answered)."
+    echo "  Set it later with: sudo rustdesk --password '<password>'"
+fi
 echo ""
 echo "IMPORTANT: Reboot to activate the X11 virtual display:"
 echo "  sudo reboot"
