@@ -39,7 +39,7 @@ SWITCHED_DM=""
 if ! dpkg -l | grep -qE "^ii +(gdm3|lightdm|sddm) "; then
     echo "No display manager detected (likely Ubuntu Server). Installing lightweight XFCE + LightDM..."
     NEED_X11_DM=1
-elif dpkg -l | grep -qE "^ii +gdm3 " && ! ls /usr/share/xsessions/*.desktop >/dev/null 2>&1; then
+elif dpkg -l | grep -qE "^ii +gdm3 " && ! ls /usr/share/xsessions/{ubuntu,gnome}*.desktop >/dev/null 2>&1; then
     echo "GDM here has no X11 session (GNOME 49+). Switching to XFCE + LightDM (X11)..."
     NEED_X11_DM=1
 fi
@@ -52,6 +52,18 @@ if [ -n "$NEED_X11_DM" ]; then
         SWITCHED_DM=1
     fi
     sudo systemctl enable -f lightdm
+    # LightDM's Ubuntu defaults (and the user's last session) start GNOME, which on
+    # GNOME 49+ is Wayland-only and asks to pick a screen. Always log in to XFCE (X11).
+    sudo mkdir -p /etc/lightdm/lightdm.conf.d
+    printf '[Seat:*]\nuser-session=xfce\n' | sudo tee /etc/lightdm/lightdm.conf.d/50-headless-x11.conf > /dev/null
+    for U in $(awk -F: '$3>=1000 && $3<60000 {print $1}' /etc/passwd); do
+        sudo mkdir -p /var/lib/AccountsService/users
+        if sudo test -f "/var/lib/AccountsService/users/$U"; then
+            sudo sed -i -e '/^Session=/d' -e '/^XSession=/d' -e '/^\[User\]/a Session=xfce\nXSession=xfce' "/var/lib/AccountsService/users/$U"
+        else
+            printf '[User]\nSession=xfce\nXSession=xfce\n' | sudo tee "/var/lib/AccountsService/users/$U" > /dev/null
+        fi
+    done
 fi
 
 if [ -f /etc/gdm3/custom.conf ]; then
