@@ -32,9 +32,26 @@ echo "------------------------------------------------"
 sudo apt update
 sudo apt install -y curl wget xserver-xorg-video-dummy
 
-if ! dpkg -l | grep -qE "gdm3|lightdm|sddm"; then
+# The virtual monitor is an X11 screen, so the login screen must run on X11.
+# GNOME 49+ (Ubuntu 26.04) has no X11 session at all: GDM ignores WaylandEnable=false
+# and keeps using Wayland, so the dummy screen is never used. Use LightDM + XFCE there.
+SWITCHED_DM=""
+if ! dpkg -l | grep -qE "^ii +(gdm3|lightdm|sddm) "; then
     echo "No display manager detected (likely Ubuntu Server). Installing lightweight XFCE + LightDM..."
-    sudo DEBIAN_FRONTEND=noninteractive apt install -y xfce4 lightdm
+    NEED_X11_DM=1
+elif dpkg -l | grep -qE "^ii +gdm3 " && ! ls /usr/share/xsessions/*.desktop >/dev/null 2>&1; then
+    echo "GDM here has no X11 session (GNOME 49+). Switching to XFCE + LightDM (X11)..."
+    NEED_X11_DM=1
+fi
+if [ -n "$NEED_X11_DM" ]; then
+    echo "lightdm shared/default-x-display-manager select lightdm" | sudo debconf-set-selections
+    sudo DEBIAN_FRONTEND=noninteractive apt install -y xfce4 lightdm lightdm-gtk-greeter
+    echo /usr/sbin/lightdm | sudo tee /etc/X11/default-display-manager > /dev/null
+    if systemctl is-enabled gdm3 >/dev/null 2>&1; then
+        sudo systemctl disable gdm3
+        SWITCHED_DM=1
+    fi
+    sudo systemctl enable -f lightdm
 fi
 
 if [ -f /etc/gdm3/custom.conf ]; then
@@ -147,6 +164,13 @@ fi
 echo ""
 echo "IMPORTANT: Reboot to activate the X11 virtual display:"
 echo "  sudo reboot"
+if [ -n "$SWITCHED_DM" ]; then
+    echo "Or, without a reboot (services keep running):"
+    echo "  sudo systemctl stop gdm3 && sudo systemctl start lightdm"
+else
+    echo "Or, without a reboot (services keep running):"
+    echo "  sudo systemctl restart display-manager"
+fi
 echo ""
 echo "Note: If you later attach a physical monitor, remove or rename:"
 echo "  /etc/X11/xorg.conf.d/10-headless.conf"
