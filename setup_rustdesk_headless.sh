@@ -39,7 +39,12 @@ fi
 
 if [ -f /etc/gdm3/custom.conf ]; then
     echo "Disabling Wayland in /etc/gdm3/custom.conf..."
-    sudo sed -i 's/^#\?WaylandEnable=.*/WaylandEnable=false/' /etc/gdm3/custom.conf
+    if grep -qE '^#?WaylandEnable=' /etc/gdm3/custom.conf; then
+        sudo sed -i 's/^#\?WaylandEnable=.*/WaylandEnable=false/' /etc/gdm3/custom.conf
+    else
+        # Some custom.conf files have no WaylandEnable line at all; add it under [daemon].
+        sudo sed -i '/^\[daemon\]/a WaylandEnable=false' /etc/gdm3/custom.conf
+    fi
 fi
 
 # 4. Create Virtual Monitor Configuration (1920x1080)
@@ -89,9 +94,17 @@ if [ -f "$SCRIPT_DIR/$LOCAL_DEB" ]; then
     echo "Using local $SCRIPT_DIR/$LOCAL_DEB"
     sudo apt install -y "$SCRIPT_DIR/$LOCAL_DEB"
 else
-RUSTDESK_URL=$(curl -s https://api.github.com/repos/rustdesk/rustdesk/releases/latest \
-    | grep -Eo "https://[^\"]+${ASSET_PATTERN}" \
-    | head -n 1)
+# Find the latest tag from the github.com redirect, not the API: the API allows only
+# 60 requests/hour per IP, and servers behind a shared ISP IP hit that limit.
+TAG=$(curl -sI -o /dev/null -w '%{redirect_url}' https://github.com/rustdesk/rustdesk/releases/latest \
+    | sed -n 's#.*/tag/##p' | tr -d '\r')
+if [ -n "$TAG" ]; then
+    RUSTDESK_URL="https://github.com/rustdesk/rustdesk/releases/download/${TAG}/rustdesk-${TAG}-${ASSET_PATTERN//\\/}"
+else
+    RUSTDESK_URL=$(curl -s https://api.github.com/repos/rustdesk/rustdesk/releases/latest \
+        | grep -Eo "https://[^\"]+${ASSET_PATTERN}" \
+        | head -n 1)
+fi
 
 if [ -z "$RUSTDESK_URL" ]; then
     echo "Failed to find RustDesk .deb download URL for architecture: $ARCH"
