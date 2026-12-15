@@ -8,7 +8,7 @@ When asked to connect to a new server (IP, username, password) and install this 
    ```
 2. **Copy the Cloudflare certificate from the local Mac**: `~/.cloudflared/cert-sanjarbek17.pem` → `~/.cloudflared/cert.pem` on the remote server (`chmod 700 ~/.cloudflared && chmod 600 ~/.cloudflared/cert.pem`), so `setup_cloudflared.sh` does not prompt for browser authorization.
    - **SSH tunnel hostnames always use the `sanjarbek17.uz` domain.** Never use `bhgroup.uz` for SSH, and don't ask which domain.
-3. **Copy the project scripts** (`setup_cloudflared.sh` and `setup_rustdesk_headless.sh`) to `~/cloudflare-install-script/` on the remote server and `chmod +x` them.
+3. **Copy the project scripts (and any cached `.deb` packages)** (`setup_cloudflared.sh`, `setup_rustdesk_headless.sh`, and `cloudflared-linux-*.deb` if present in the repo root) to `~/cloudflare-install-script/` on the remote server and `chmod +x` the `.sh` scripts. `setup_cloudflared.sh` automatically uses a local `cloudflared-linux-*.deb` next to it instead of downloading from GitHub.
 4. **Run `setup_cloudflared.sh` yourself, with every answer passed as an argument.** Don't make the user type the tunnel name, hostname, user, nickname or `y`. Decide them yourself, then start it in a new Terminal panel tab (`run_in_terminal`, needs a TTY for sudo):
    ```bash
    ssh -t <user>@<ip> 'cd ~/cloudflare-install-script && ./setup_cloudflared.sh <tunnel> <hostname> <user> <nickname> y'
