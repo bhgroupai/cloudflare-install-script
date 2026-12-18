@@ -14,7 +14,6 @@ When asked to connect to a new server (IP, username, password) and install this 
    ssh -t <user>@<ip> 'cd ~/cloudflare-install-script && ./setup_cloudflared.sh <tunnel> <hostname> <user> <nickname> y'
    ```
    - Default names: tunnel = nickname = short server name, hostname = `<name>.sanjarbek17.uz`.
-   - The only things the user types are the **sudo password** and the **RustDesk password** (twice), because the agent may not type passwords. Before starting, tell the user exactly that, and which password to use.
    - Never reuse a terminal tab the user has typed in. Open a new one.
 5. **RustDesk permanent password**: Use the target server's user password as the permanent RustDesk password by default unless the user specifies a different one.
 6. **Update `~/.ssh/config`** on the local machine with the new `Host <nickname>` entry once the tunnel is up.
